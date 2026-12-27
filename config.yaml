@@ -94,17 +94,17 @@ light:
     restore_mode: ALWAYS_ON
 
 font:
-  - file: "gfonts://Roboto"
+  - file: "gfonts://Orbitron@600"
     id: font_clock
-    size: 48
+    size: 56
 
-  - file: "gfonts://Roboto"
+  - file: "gfonts://Orbitron@500"
     id: font_medium
-    size: 18
+    size: 24
 
-  - file: "gfonts://Roboto"
+  - file: "gfonts://Share Tech Mono"
     id: font_small
-    size: 11
+    size: 12
 
 color:
   - id: color_black
@@ -270,7 +270,7 @@ display:
                   id(color_dim), "FW ${firmware_version}");
 
       } else {
-        // Sarif / Hive outer corner brackets (clipped safe above enclosure edge)
+        // Sarif / Hive outer corner brackets
         it.line(3, 3, 20, 3, id(color_amber));
         it.line(3, 3, 3, 20, id(color_amber));
         it.line(220, 3, 237, 3, id(color_amber));
@@ -281,69 +281,56 @@ display:
         it.line(237, 213, 237, 230, id(color_amber));
 
         // HEADER BAR
-        it.filled_rectangle(10, 10, 4, 14, id(color_amber));
+      //  it.filled_rectangle(10, 10, 4, 14, id(color_amber));
         it.printf(18, 11, id(font_small), id(color_amber),
                   "HIVE // ATMOS");
         it.printf(228, 11, id(font_small), id(color_dim),
                   TextAlign::TOP_RIGHT, "NODE-01");
         it.line(10, 28, 230, 28, id(color_dim));
 
-        // CLOCK (centered amber, blinking colon every second)
+        // CLOCK (fixed-position hours & minutes, blinking colon)
         auto now = id(ha_time).now();
         if (now.is_valid()) {
-          const char* fmt = (now.second % 2 == 0) ? "%H:%M" : "%H %M";
-          it.strftime(120, 38, id(font_clock),
-                      id(color_amber), TextAlign::TOP_CENTER,
-                      fmt, now);
-          it.strftime(120, 92, id(font_small),
-                      id(color_dim), TextAlign::TOP_CENTER,
-                      "%a  %d.%m.%Y", now);
+          it.strftime(109, 48, id(font_clock),
+                      id(color_amber), TextAlign::TOP_RIGHT,
+                      "%H", now);
+          if (now.second % 2 == 0) {
+            it.printf(120, 48, id(font_clock),
+                      id(color_amber), TextAlign::TOP_CENTER, ":");
+          }
+          it.strftime(131, 48, id(font_clock),
+                      id(color_amber), TextAlign::TOP_LEFT,
+                      "%M", now);
         }
 
-        // CURRENT WEATHER BLOCK
-        it.line(10, 112, 230, 112, id(color_dim));
-        it.filled_rectangle(10, 112, 42, 2, id(color_amber));
+        // DIVIDER
+        it.line(10, 126, 230, 126, id(color_dim));
+        it.filled_rectangle(10, 126, 48, 2, id(color_amber));
 
-        it.printf(12, 118, id(font_small), id(color_dim),
+        // CURRENT WEATHER BLOCK
+        it.printf(12, 134, id(font_small), id(color_dim),
                   "[ EXT.TEMP ]");
 
         if (id(outdoor_temperature).has_state()) {
-          it.printf(12, 134, id(font_medium), id(color_amber),
+          it.printf(12, 160, id(font_medium), id(color_amber),
                     "%.1f°C", id(outdoor_temperature).state);
         } else {
-          it.printf(12, 134, id(font_medium), id(color_dim), "--.-°C");
+          it.printf(12, 160, id(font_medium), id(color_dim),
+                    "--.-°C");
         }
 
         if (id(weather_condition).has_state()) {
           std::string cond = id(weather_condition).state;
           for (auto &c : cond) c = toupper(c);
-          it.printf(228, 138, id(font_small), id(color_amber),
+          it.printf(228, 160, id(font_medium), id(color_amber),
                     TextAlign::TOP_RIGHT, "%s", cond.c_str());
+        } else {
+          it.printf(228, 160, id(font_medium), id(color_dim),
+                    TextAlign::TOP_RIGHT, "NO DATA");
         }
 
-        // 3-DAY FORECAST GRID (uses your existing HA sensors)
-        it.line(10, 166, 230, 166, id(color_dim));
-        it.line(83, 170, 83, 212, id(color_dim));
-        it.line(156, 170, 156, 212, id(color_dim));
-
-        auto draw_fc = [&](int cx, const char* label, sensor::Sensor* s) {
-          it.printf(cx, 172, id(font_small), id(color_dim),
-                    TextAlign::TOP_CENTER, "%s", label);
-          if (s->has_state()) {
-            it.printf(cx, 189, id(font_medium), id(color_amber),
-                      TextAlign::TOP_CENTER, "%.0f°", s->state);
-          } else {
-            it.printf(cx, 189, id(font_medium), id(color_dim),
-                      TextAlign::TOP_CENTER, "--");
-          }
-        };
-
-        draw_fc(46,  "D+1", id(forecast_tomorrow));
-        draw_fc(120, "D+2", id(forecast_day2));
-        draw_fc(193, "D+3", id(forecast_day3));
-
-        // FOOTER
-        it.line(10, 216, 230, 216, id(color_dim));
-        it.printf(120, 219, id(font_small), id(color_dim),
+        // FOOTER (shifted 2px higher)
+        it.line(10, 212, 230, 212, id(color_dim));
+        it.printf(120, 216, id(font_small), id(color_dim),
                   TextAlign::TOP_CENTER, "SARIF // LOCAL TELEMETRY");
       }
