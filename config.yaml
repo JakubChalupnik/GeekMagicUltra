@@ -202,86 +202,93 @@ display:
       // Outer frame - bottom hidden by enclosure
       it.rectangle(3, 3, 234, 228, id(color_dim));
 
+      // Sarif / Hive outer corner brackets
+      it.line(3, 3, 20, 3, id(color_amber));
+      it.line(3, 3, 3, 20, id(color_amber));
+      it.line(220, 3, 237, 3, id(color_amber));
+      it.line(237, 3, 237, 20, id(color_amber));
+      it.line(3, 230, 20, 230, id(color_amber));
+      it.line(3, 213, 3, 230, id(color_amber));
+      it.line(220, 230, 237, 230, id(color_amber));
+      it.line(237, 213, 237, 230, id(color_amber));
+
       if (id(startup_screen)) {
+        int stage = id(post_stage);
+        if (stage < 0) stage = 0;
+        if (stage > 5) stage = 5;
 
-        // HEADER
-        it.printf(120, 12, id(font_small),
-                  id(color_amber), TextAlign::TOP_CENTER,
-                  "GEEKMAGIC // POST");
+        // HEADER BAR
+        it.filled_rectangle(10, 10, 4, 14, id(color_amber));
+        it.printf(18, 11, id(font_small), id(color_amber),
+                  "HIVE // POST");
+        it.printf(228, 11, id(font_small), id(color_dim),
+                  TextAlign::TOP_RIGHT, "NODE-01");
+        it.line(10, 28, 230, 28, id(color_dim));
 
-        it.line(10, 32, 230, 32, id(color_dim));
+        // BOOT TITLE + PROGRESS
+        it.printf(12, 32, id(font_medium), id(color_amber),
+                  "SYS.BOOT");
+        it.printf(228, 45, id(font_small),
+                  stage >= 5 ? id(color_green) : id(color_amber),
+                  TextAlign::TOP_RIGHT, "%d%%", stage * 20);
 
-        it.printf(12, 40, id(font_medium),
-                  id(color_amber), "SYSTEM BOOT");
-
-        // POST STATUS
-        auto c1 = id(post_stage) >= 1
-                    ? id(color_green) : id(color_dim);
-        auto c2 = id(post_stage) >= 2
-                    ? id(color_green) : id(color_dim);
-        auto c3 = id(post_stage) >= 3
-                    ? id(color_green) : id(color_dim);
-        auto c4 = id(post_stage) >= 4
-                    ? id(color_green) : id(color_dim);
-        auto c5 = id(post_stage) >= 5
-                    ? id(color_green) : id(color_dim);
-
-        it.line(10, 66, 230, 66, id(color_dim));
-
-        it.printf(12, 72, id(font_small), c1,
-                  "POWER ON");
-
-        it.printf(12, 91, id(font_small), c2,
-                  "ESP8266 INITIALIZED");
-
-        it.printf(12, 110, id(font_small), c3,
-                  "DISPLAY INITIALIZED");
-
-        if (id(post_stage) >= 4) {
-          it.printf(12, 129, id(font_small), c4,
-                    "WIFI CONNECTED");
-        } else {
-          it.printf(12, 129, id(font_small),
-                    id(color_amber), "WAITING FOR WIFI");
+        it.line(10, 64, 230, 64, id(color_dim));
+        int prog_w = (stage * 220) / 5;
+        if (prog_w > 0) {
+          it.filled_rectangle(10, 64, prog_w, 2,
+                              stage >= 5 ? id(color_green) : id(color_amber));
         }
 
-        it.printf(12, 148, id(font_small), c5,
-                  "SYSTEM READY");
+        // POST DIAGNOSTIC SEQUENCE
+        it.printf(12, 71, id(font_small), id(color_dim),
+                  "[ BOOT.SEQ ]");
+
+        auto draw_step = [&](int y, const char* label, bool ok, bool waiting) {
+          auto status_col = ok ? id(color_green)
+                               : (waiting ? id(color_amber) : id(color_dim));
+          auto label_col = (ok || waiting) ? id(color_amber) : id(color_dim);
+          const char* status = ok ? "[ OK ]" : (waiting ? "[WAIT]" : "[ -- ]");
+          it.filled_rectangle(12, y + 3, 3, 8, status_col);
+          it.printf(20, y, id(font_small), label_col, "%s", label);
+          it.printf(228, y, id(font_small), status_col,
+                    TextAlign::TOP_RIGHT, "%s", status);
+        };
+
+        draw_step(89,  "POWER ON",        stage >= 1, false);
+        draw_step(103, "ESP8266 CORE",    stage >= 2, false);
+        draw_step(117, "ST7789V DISPLAY", stage >= 3, false);
+        draw_step(131, "WIFI UPLINK",     stage >= 4, stage == 3);
+        draw_step(145, "SYSTEM READY",    stage >= 5, stage == 4);
 
         // NETWORK INFORMATION
-        it.line(10, 170, 230, 170, id(color_dim));
+        it.line(10, 164, 230, 164, id(color_dim));
+        it.filled_rectangle(10, 164, 48, 2, id(color_amber));
 
-        it.printf(12, 177, id(font_small),
-                  id(color_dim), "NETWORK / IP ADDRESS");
+        it.printf(12, 171, id(font_small), id(color_dim),
+                  "[ NET.IP ]");
 
         if (!id(wifi_ip).state.empty() &&
             id(wifi_ip).state != "0.0.0.0") {
-
-          it.printf(12, 197, id(font_medium),
-                    id(color_amber), "%s",
-                    id(wifi_ip).state.c_str());
-
+          if (id(wifi_ip).state.length() <= 13) {
+            it.printf(12, 180, id(font_medium), id(color_amber),
+                      "%s", id(wifi_ip).state.c_str());
+          } else {
+            it.printf(12, 191, id(font_small), id(color_amber),
+                      "%s", id(wifi_ip).state.c_str());
+          }
         } else {
-          it.printf(12, 197, id(font_small),
-                    id(color_dim), "NOT AVAILABLE");
+          it.printf(12, 180, id(font_medium), id(color_dim),
+                    "NO LINK");
         }
 
-        it.printf(12, 218, id(font_small),
-                  id(color_dim), "FW ${firmware_version}");
+        // FOOTER
+        it.line(10, 210, 230, 210, id(color_dim));
+        it.printf(120, 214, id(font_small), id(color_dim),
+                  TextAlign::TOP_CENTER, "SARIF // FW ${firmware_version}");
 
       } else {
-        // Sarif / Hive outer corner brackets
-        it.line(3, 3, 20, 3, id(color_amber));
-        it.line(3, 3, 3, 20, id(color_amber));
-        it.line(220, 3, 237, 3, id(color_amber));
-        it.line(237, 3, 237, 20, id(color_amber));
-        it.line(3, 230, 20, 230, id(color_amber));
-        it.line(3, 213, 3, 230, id(color_amber));
-        it.line(220, 230, 237, 230, id(color_amber));
-        it.line(237, 213, 237, 230, id(color_amber));
-
         // HEADER BAR
-      //  it.filled_rectangle(10, 10, 4, 14, id(color_amber));
+        it.filled_rectangle(10, 10, 4, 14, id(color_amber));
         it.printf(18, 11, id(font_small), id(color_amber),
                   "HIVE // ATMOS");
         it.printf(228, 11, id(font_small), id(color_dim),
@@ -313,10 +320,10 @@ display:
 
         if (id(outdoor_temperature).has_state()) {
           it.printf(12, 160, id(font_medium), id(color_amber),
-                    "%.1f°C", id(outdoor_temperature).state);
+                    "%.0f°C", id(outdoor_temperature).state);
         } else {
           it.printf(12, 160, id(font_medium), id(color_dim),
-                    "--.-°C");
+                    "--°C");
         }
 
         if (id(weather_condition).has_state()) {
@@ -330,7 +337,7 @@ display:
         }
 
         // FOOTER (shifted 2px higher)
-        it.line(10, 212, 230, 212, id(color_dim));
-        it.printf(120, 216, id(font_small), id(color_dim),
+        it.line(10, 210, 230, 210, id(color_dim));
+        it.printf(120, 214, id(font_small), id(color_dim),
                   TextAlign::TOP_CENTER, "SARIF // LOCAL TELEMETRY");
       }
