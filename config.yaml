@@ -138,6 +138,27 @@ time:
   - platform: homeassistant
     id: ha_time
 
+sensor:
+  - platform: homeassistant
+    id: outdoor_temperature
+    entity_id: sensor.40_b7_fc_0a_dd_cf_ddcf_temperature
+    internal: true
+
+  - platform: homeassistant
+    id: forecast_tomorrow
+    entity_id: sensor.geekmagic_forecast_tomorrow
+    internal: true
+
+  - platform: homeassistant
+    id: forecast_day2
+    entity_id: sensor.geekmagic_forecast_day_2
+    internal: true
+
+  - platform: homeassistant
+    id: forecast_day3
+    entity_id: sensor.geekmagic_forecast_day_3
+    internal: true
+
 text_sensor:
   - platform: wifi_info
     ip_address:
@@ -146,6 +167,11 @@ text_sensor:
     ssid:
       id: wifi_ssid_info
       internal: true
+
+  - platform: homeassistant
+    id: weather_condition
+    entity_id: weather.forecast_home
+    internal: true
 
 display:
   - id: disp
@@ -245,39 +271,48 @@ display:
 
       } else {
 
-        // =================================
-        // MAIN SCREEN
-        // =================================
-
+        // HEADER
         it.printf(12, 12, id(font_small),
-                  id(color_amber), "GEEKMAGIC // SYSTEM");
+                  id(color_amber), "GEEKMAGIC // WEATHER");
 
         it.line(10, 32, 230, 32, id(color_dim));
 
+        // TIME
         auto now = id(ha_time).now();
 
         if (now.is_valid()) {
-          it.strftime(120, 75, id(font_clock),
-                      id(color_amber), TextAlign::CENTER,
+          it.strftime(120, 45, id(font_clock),
+                      id(color_amber), TextAlign::TOP_CENTER,
                       "%H:%M", now);
 
-          it.strftime(120, 125, id(font_medium),
-                      id(color_white), TextAlign::CENTER,
-                      "%d.%m.%Y", now);
-        } else {
-          it.printf(120, 95, id(font_medium),
-                    id(color_amber), TextAlign::CENTER,
-                    "WAITING FOR TIME");
+          it.strftime(120, 100, id(font_small),
+                      id(color_white), TextAlign::TOP_CENTER,
+                      "%A, %d.%m.%Y", now);
         }
 
-        it.line(10, 175, 230, 175, id(color_dim));
+        // WEATHER
+        it.line(10, 130, 230, 130, id(color_dim));
 
-        it.filled_circle(17, 198, 4, id(color_green));
+        it.printf(12, 140, id(font_small),
+                  id(color_dim), "OUTDOOR TEMPERATURE");
 
-        it.printf(28, 190, id(font_small),
-                  id(color_green), "HOME ASSISTANT");
+        if (id(outdoor_temperature).has_state()) {
+          it.printf(120, 160, id(font_medium),
+                    id(color_amber), TextAlign::TOP_CENTER,
+                    "%.1f °C", id(outdoor_temperature).state);
+        } else {
+          it.printf(120, 160, id(font_small),
+                    id(color_dim), TextAlign::TOP_CENTER,
+                    "NO DATA");
+        }
 
-        it.printf(12, 215, id(font_small),
-                  id(color_dim), "SYSTEM READY");
+        // WEATHER CONDITION
+        it.printf(120, 193, id(font_small),
+                  id(color_white), TextAlign::TOP_CENTER,
+                  "%s", id(weather_condition).state.c_str());
+
+        it.line(10, 215, 230, 215, id(color_dim));
+
+        it.printf(12, 218, id(font_small),
+                  id(color_dim), "HOME WEATHER STATION");
       }
-
