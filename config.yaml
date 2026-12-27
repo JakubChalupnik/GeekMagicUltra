@@ -37,6 +37,40 @@ globals:
     restore_value: no
     initial_value: 'true'
 
+  - id: active_screen
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+select:
+  - platform: template
+    id: display_screen_mode
+    name: "Display Screen"
+    optimistic: true
+    options:
+      - "Auto"
+      - "Atmos"
+      - "qBittorrent"
+    initial_option: "Auto"
+    restore_value: true
+    on_value:
+      then:
+        - lambda: |-
+            if (x == "Atmos") {
+              id(active_screen) = 0;
+            } else if (x == "qBittorrent") {
+              id(active_screen) = 1;
+            }
+
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          if (!id(startup_screen) &&
+              id(display_screen_mode).current_option() == "Auto") {
+            id(active_screen) = (id(active_screen) + 1) % 2;
+          }
+
 logger:
 
 api:
@@ -134,6 +168,11 @@ color:
     green_int: 220
     blue_int: 100
 
+  - id: color_red
+    red_int: 255
+    green_int: 55
+    blue_int: 45
+
 time:
   - platform: homeassistant
     id: ha_time
@@ -159,6 +198,31 @@ sensor:
     entity_id: sensor.geekmagic_forecast_day_3
     internal: true
 
+  - platform: homeassistant
+    id: qbt_active_torrents
+    entity_id: sensor.predsin_qbittorrent_active_torrents
+    internal: true
+
+  - platform: homeassistant
+    id: qbt_all_torrents
+    entity_id: sensor.predsin_qbittorrent_all_torrents
+    internal: true
+
+  - platform: homeassistant
+    id: qbt_download_speed
+    entity_id: sensor.predsin_qbittorrent_download_speed
+    internal: true
+
+  - platform: homeassistant
+    id: qbt_upload_speed
+    entity_id: sensor.predsin_qbittorrent_upload_speed
+    internal: true
+
+  - platform: homeassistant
+    id: qbt_global_ratio
+    entity_id: sensor.qbittorrent_global_ratio
+    internal: true
+
 text_sensor:
   - platform: wifi_info
     ip_address:
@@ -171,6 +235,16 @@ text_sensor:
   - platform: homeassistant
     id: weather_condition
     entity_id: weather.forecast_home
+    internal: true
+
+  - platform: homeassistant
+    id: qbt_connection_status
+    entity_id: sensor.predsin_qbittorrent_connection_status
+    internal: true
+
+  - platform: homeassistant
+    id: qbt_status
+    entity_id: sensor.predsin_qbittorrent_status
     internal: true
 
 display:
@@ -199,18 +273,27 @@ display:
     lambda: |-
       it.fill(id(color_black));
 
+      // qBittorrent connection alert state (evaluated early for frame styling)
+      std::string qbt_conn = id(qbt_connection_status).has_state()
+                               ? id(qbt_connection_status).state : "";
+      for (auto &c : qbt_conn) c = toupper(c);
+      bool qbt_firewalled = (qbt_conn == "FIREWALLED");
+      bool qbt_disconnected = (qbt_conn == "DISCONNECTED");
+      bool qbt_alert = (!id(startup_screen) && (qbt_firewalled || qbt_disconnected));
+
       // Outer frame - bottom hidden by enclosure
       it.rectangle(3, 3, 234, 228, id(color_dim));
 
       // Sarif / Hive outer corner brackets
-      it.line(3, 3, 20, 3, id(color_amber));
-      it.line(3, 3, 3, 20, id(color_amber));
-      it.line(220, 3, 237, 3, id(color_amber));
-      it.line(237, 3, 237, 20, id(color_amber));
-      it.line(3, 230, 20, 230, id(color_amber));
-      it.line(3, 213, 3, 230, id(color_amber));
-      it.line(220, 230, 237, 230, id(color_amber));
-      it.line(237, 213, 237, 230, id(color_amber));
+      auto corner_col = qbt_alert ? id(color_red) : id(color_amber);
+      it.line(3, 3, 20, 3, corner_col);
+      it.line(3, 3, 3, 20, corner_col);
+      it.line(220, 3, 237, 3, corner_col);
+      it.line(237, 3, 237, 20, corner_col);
+      it.line(3, 230, 20, 230, corner_col);
+      it.line(3, 213, 3, 230, corner_col);
+      it.line(220, 230, 237, 230, corner_col);
+      it.line(237, 213, 237, 230, corner_col);
 
       if (id(startup_screen)) {
         int stage = id(post_stage);
@@ -286,6 +369,133 @@ display:
         it.printf(120, 214, id(font_small), id(color_dim),
                   TextAlign::TOP_CENTER, "SARIF // FW ${firmware_version}");
 
+      } else if (qbt_alert || id(active_screen) == 1) {
+        auto accent_col = qbt_alert ? id(color_red) : id(color_amber);
+        bool blink = ((millis() / 1000) % 2) == 0;
+
+        // HEADER BAR
+        it.filled_rectangle(10, 10, 4, 14, accent_col);
+        it.printf(18, 11, id(font_small), accent_col,
+                  "HIVE // QBIT");
+        it.printf(228, 11, id(font_small), id(color_dim),
+                  TextAlign::TOP_RIGHT, "NODE-01");
+        it.line(10, 28, 230, 28, id(color_dim));
+
+        // CONNECTION STATUS / ALERT BANNER
+        if (qbt_alert) {
+          const char* alert_txt = qbt_firewalled ? "FIREWALLED" : "OFFLINE";
+          if (blink) {
+            it.filled_rectangle(10, 35, 220, 29, id(color_red));
+            it.printf(120, 33, id(font_medium), id(color_black),
+                      TextAlign::TOP_CENTER, "%s", alert_txt);
+          } else {
+            it.rectangle(10, 35, 220, 29, id(color_red));
+            it.printf(120, 33, id(font_medium), id(color_red),
+                      TextAlign::TOP_CENTER, "%s", alert_txt);
+          }
+        } else {
+          it.printf(12, 32, id(font_small), id(color_dim),
+                    "[ NET.LINK ]");
+
+          if (id(qbt_status).has_state()) {
+            std::string st = id(qbt_status).state;
+            for (auto &c : st) c = toupper(c);
+            if (st == "UP_DOWN") st = "UP / DOWN";
+            auto st_col = (st == "IDLE") ? id(color_dim) : id(color_amber);
+            it.printf(228, 32, id(font_small), st_col,
+                      TextAlign::TOP_RIGHT, "%s", st.c_str());
+          }
+
+          if (qbt_conn == "CONNECTED") {
+            it.filled_rectangle(12, 48, 5, 17, id(color_green));
+            it.printf(22, 40, id(font_medium), id(color_green),
+                      "CONNECTED");
+          } else {
+            it.filled_rectangle(12, 48, 5, 17, id(color_dim));
+            it.printf(22, 40, id(font_medium), id(color_dim),
+                      "NO DATA");
+          }
+        }
+
+        // DIVIDER 1
+        it.line(10, 71, 230, 71, id(color_dim));
+        it.filled_rectangle(10, 71, 48, 2, accent_col);
+
+        // TRANSFER SPEEDS (input in MB/s, auto-scales to KB/s below 1 MB/s)
+        it.printf(12, 77, id(font_small), id(color_dim),
+                  "[ XFER.RATE ]");
+
+        auto draw_speed = [&](int label_y, int val_y, const char* tag, sensor::Sensor* s) {
+          if (s->has_state() && !std::isnan(s->state)) {
+            float mb = s->state;
+            if (mb < 0.0f) mb = 0.0f;
+            float kb = mb * 1000.0f;
+            auto col = (kb >= 0.5f) ? id(color_amber) : id(color_dim);
+            it.printf(12, label_y, id(font_small), col, "%s", tag);
+            if (mb >= 100.0f) {
+              it.printf(228, val_y, id(font_medium), col,
+                        TextAlign::TOP_RIGHT, "%.0f MB/s", mb);
+            } else if (mb >= 1.0f) {
+              it.printf(228, val_y, id(font_medium), col,
+                        TextAlign::TOP_RIGHT, "%.1f MB/s", mb);
+            } else {
+              it.printf(228, val_y, id(font_medium), col,
+                        TextAlign::TOP_RIGHT, "%.0f KB/s", kb);
+            }
+          } else {
+            it.printf(12, label_y, id(font_small), id(color_dim), "%s", tag);
+            it.printf(228, val_y, id(font_medium), id(color_dim),
+                      TextAlign::TOP_RIGHT, "--");
+          }
+        };
+
+        draw_speed(97,  86,  "[ DOWN ]", id(qbt_download_speed));
+        draw_speed(124, 113, "[ UP ]",   id(qbt_upload_speed));
+
+        // DIVIDER 2
+        it.line(10, 145, 230, 145, id(color_dim));
+        it.filled_rectangle(10, 145, 48, 2, accent_col);
+
+        // BOTTOM 2-COLUMN STATS: ACTIVE TORRENTS | GLOBAL RATIO
+        it.line(120, 152, 120, 204, id(color_dim));
+
+        it.printf(12, 152, id(font_small), id(color_dim),
+                  "[ ACTIVE ]");
+        if (id(qbt_active_torrents).has_state() &&
+            !std::isnan(id(qbt_active_torrents).state)) {
+          it.printf(12, 166, id(font_medium), id(color_amber),
+                    "%.0f", id(qbt_active_torrents).state);
+        } else {
+          it.printf(12, 166, id(font_medium), id(color_dim),
+                    "--");
+        }
+        if (id(qbt_all_torrents).has_state() &&
+            !std::isnan(id(qbt_all_torrents).state)) {
+          it.printf(112, 180, id(font_small), id(color_dim),
+                    TextAlign::TOP_RIGHT, "/ %.0f",
+                    id(qbt_all_torrents).state);
+        }
+
+        it.printf(128, 152, id(font_small), id(color_dim),
+                  "[ RATIO ]");
+        if (id(qbt_global_ratio).has_state() &&
+            !std::isnan(id(qbt_global_ratio).state)) {
+          it.printf(128, 166, id(font_medium), id(color_amber),
+                    "%.2f", id(qbt_global_ratio).state);
+        } else {
+          it.printf(128, 166, id(font_medium), id(color_dim),
+                    "--");
+        }
+
+        // FOOTER
+        it.line(10, 210, 230, 210, id(color_dim));
+        const char* footer_txt = qbt_firewalled ? "SARIF // CHECK PORT FORWARD"
+                                 : (qbt_disconnected ? "SARIF // CLIENT OFFLINE"
+                                                     : "SARIF // QBIT TELEMETRY");
+        it.printf(120, 214, id(font_small),
+                  qbt_alert ? id(color_red) : id(color_dim),
+                  TextAlign::TOP_CENTER, "%s", footer_txt);
+
       } else {
         // HEADER BAR
         it.filled_rectangle(10, 10, 4, 14, id(color_amber));
@@ -318,7 +528,8 @@ display:
         it.printf(12, 134, id(font_small), id(color_dim),
                   "[ EXT.TEMP ]");
 
-        if (id(outdoor_temperature).has_state()) {
+        if (id(outdoor_temperature).has_state() &&
+            !std::isnan(id(outdoor_temperature).state)) {
           it.printf(12, 160, id(font_medium), id(color_amber),
                     "%.0f°C", id(outdoor_temperature).state);
         } else {
