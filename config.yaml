@@ -1,5 +1,5 @@
 substitutions:
-  firmware_version: "1.0.0"
+  firmware_version: "2.00"
   device_model: "SmallTV Ultra"
   hardware_revision: "ESP-12F / ST7789"
 
