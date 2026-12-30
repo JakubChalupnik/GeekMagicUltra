@@ -28,6 +28,7 @@ Technical handoff notes so any coding agent can continue editing this firmware c
   - Content zone: `x = 11..228` (`218 px` wide), `y = 34..276` (`242 px` tall).
   - Footer: centered 3-pip page indicator (`4×4`) at `x = 110, 118, 126`, `y = 282`; divider at `y = 292`; centered `font_small` text at `(120, 297)`.
 - **Backlight & LDR Auto-Brightness:** `GPIO21` (`ledc`, active high — **not** inverted on CYD). `light` (`backlight`) uses `gamma_correct: 1.8` and `restore_mode: ALWAYS_OFF` paired with `esphome.on_boot` (`priority: 250`) turning on `backlight` at `85%` (`transition_length: 0s`). Front LDR on `GPIO34` (`adc`, `attenuation: auto`, 5-sample moving average) maps `0.08 V` (bright) → `100%` to `0.50 V` (dark) → `25%` on a logarithmic curve with `1s` transitions and `3%` hysteresis whenever `auto_backlight` is ON and `backlight` is ON.
+- **Onboard RGB LED:** Rear active-low RGB LED pins (`GPIO4`, `GPIO16`, `GPIO17`) are configured as inverted `gpio` outputs so `GPIOBinaryOutput::setup()` drives all three channels HIGH (off) at `setup_priority::HARDWARE`.
 
 ## Font Metrics & Custom Letter-Spacing Helper
 ESPHome's `font:` YAML does not provide a letter-spacing/tracking option. **No ESPHome source code, libraries, or TTF font files are modified or patched** — the entire mechanism is self-contained C++ inside `config.yaml`'s `display:` lambda.

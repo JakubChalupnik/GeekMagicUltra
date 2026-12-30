@@ -10,6 +10,7 @@ Custom ESPHome firmware for the **Cheap Yellow Display (CYD / ESP32-2432S028R 2-
 - **Touchscreen:** XPT2046 resistive touch on dedicated SPI bus (`spi_touch`)
   - `GPIO25` CLK, `GPIO32` MOSI, `GPIO39` MISO, `GPIO33` CS, `GPIO36` IRQ
 - **Backlight & Ambient Light:** `GPIO21` (`ledc` PWM, active high, `gamma_correct: 1.8`) paired with the front-facing LDR optoresistor on `GPIO34` (`adc`, `attenuation: auto`). Boots directly to **85%** brightness (`transition_length: 0s`), then smoothly adapts between **25%** (dark) and **100%** (bright) while the Home Assistant **Auto Backlight** switch is ON (and leaves the backlight off if turned off manually).
+- **Onboard RGB LED:** Disabled at hardware boot priority (`GPIO4` R, `GPIO16` G, `GPIO17` B driven HIGH / active-low OFF).
 
 ## Screens & Navigation
 After the boot POST sequence completes, the display cycles every **10 seconds** (in `Auto` mode), can be cycled immediately by **tapping the touchscreen**, and can also be pinned to a specific screen via the Home Assistant **Display Screen** `select` entity (`Auto`, `Atmos`, `qBittorrent`, `OMV`):
@@ -36,7 +37,7 @@ After the boot POST sequence completes, the display cycles every **10 seconds** 
   - Background: Pure black (`color_black`, `0, 0, 0`)
   - Primary accent: Amber (`color_amber`, `255, 170, 35`)
   - Secondary / labels / dividers: Dim amber (`color_dim`, `110, 70, 20`)
-  - Boot status OK: Green (`color_green`, `80, 220, 100`)
+  - Boot status OK: Green (`color_green`, `70, 225, 35`)
   - Alert / error (`FIREWALLED` / `OFFLINE`): Red (`color_red`, `255, 55, 45`)
 - **Typography & Letter Spacing:**
   - `font_clock`: `gfonts://Orbitron@600` (size `56`, `bpp: 4`, `+3 px` letter spacing)

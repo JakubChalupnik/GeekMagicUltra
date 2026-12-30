@@ -159,6 +159,25 @@ output:
     frequency: 1000 Hz
     id: pwm_output
 
+  # Keep onboard active-low RGB LED completely off from early boot (HIGH = off)
+  - platform: gpio
+    id: rgb_led_red
+    pin:
+      number: GPIO4
+      inverted: true
+
+  - platform: gpio
+    id: rgb_led_green
+    pin:
+      number: GPIO16
+      inverted: true
+
+  - platform: gpio
+    id: rgb_led_blue
+    pin:
+      number: GPIO17
+      inverted: true
+
 light:
   - platform: monochromatic
     output: pwm_output
@@ -209,9 +228,9 @@ color:
     blue_int: 20
 
   - id: color_green
-    red_int: 80
-    green_int: 220
-    blue_int: 100
+    red_int: 70
+    green_int: 225
+    blue_int: 35
 
   - id: color_red
     red_int: 255
