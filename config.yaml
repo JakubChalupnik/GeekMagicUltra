@@ -1,5 +1,5 @@
 substitutions:
-  firmware_version: "2.00"
+  firmware_version: "2.1 CYD"
   device_model: "ESP32-2432S028R (CYD)"
   hardware_revision: "ESP32 / ST7789"
 
@@ -396,8 +396,8 @@ display:
     # Flip invert_colors or color_order (RGB/BGR) if colors look wrong on your CYD panel batch
     invert_colors: false
     color_order: BGR
-    # Portrait 240x320 (switch between 0° and 180° to flip vertically)
-    rotation: 0°
+    # Portrait 240x320 (switch between 180° and 0° to flip vertically)
+    rotation: 180°
     auto_clear_enabled: false
     update_interval: 1s
 

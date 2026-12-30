@@ -16,10 +16,10 @@ Technical handoff notes so any coding agent can continue editing this firmware c
 
 ## Hardware & Display Constraints
 - **MCU:** ESP32 (`esp32dev`, `esp-idf` framework). Current build footprint: **RAM ~27.6%** (~50 KB / 181 KB), **Flash ~51.6%** (~947 KB / 1.84 MB).
-- **Display:** 2.8" 240×320 ST7789 (`mipi_spi`, model `ESP32-2432S028-7789`, `buffer_size: 25%`, portrait `rotation: 0°`, `update_interval: 1s`).
+- **Display:** 2.8" 240×320 ST7789 (`mipi_spi`, model `ESP32-2432S028-7789`, `buffer_size: 25%`, portrait `rotation: 180°`, `update_interval: 1s`).
   - Logical canvas is **240×320** (`x: 0..239`, `y: 0..319`).
   - Display SPI (`spi_display`): `GPIO14` CLK, `GPIO13` MOSI, `GPIO12` MISO (`ignore_strapping_warning: true`). CS (`GPIO15`) and DC (`GPIO02`) are provided by the `ESP32-2432S028-7789` model preset.
-  - **Panel batch tweaks:** If colors appear inverted or red/blue swapped on a given CYD-2USB batch, toggle `invert_colors` (`false` ↔ `true`) or `color_order` (`BGR` ↔ `RGB`). Flip `rotation: 0°` to `180°` to invert portrait vertically.
+  - **Panel batch tweaks:** If colors appear inverted or red/blue swapped on a given CYD-2USB batch, toggle `invert_colors` (`false` ↔ `true`) or `color_order` (`BGR` ↔ `RGB`). Flip `rotation: 180°` to `0°` to invert portrait vertically.
 - **Touchscreen:** XPT2046 on a **separate** SPI bus (`spi_touch`: `GPIO25` CLK, `GPIO32` MOSI, `GPIO39` MISO; `cs_pin: GPIO33`, `interrupt_pin: GPIO36`, `threshold: 400`).
 - **Safe Area & Layout Grid (240×320 portrait, full screen visible):**
   - Outer frame: `it.rectangle(4, 4, 232, 312, id(color_dim))` (spans `x: 4..235`, `y: 4..315`).

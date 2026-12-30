@@ -5,7 +5,7 @@ Custom ESPHome firmware for the **Cheap Yellow Display (CYD / ESP32-2432S028R 2-
 ## Hardware Overview
 - **Device:** ESP32-2432S028R (2-USB: USB-C + Micro-USB, ST7789 variant)
 - **MCU:** ESP-WROOM-32 (`esp32dev`, ESP-IDF framework)
-- **Display:** 2.8" 240×320 ST7789 SPI (`mipi_spi`, model `ESP32-2432S028-7789`, portrait `rotation: 0°`)
+- **Display:** 2.8" 240×320 ST7789 SPI (`mipi_spi`, model `ESP32-2432S028-7789`, portrait `rotation: 180°`)
   - Display SPI (`spi_display`): `GPIO14` CLK, `GPIO13` MOSI, `GPIO12` MISO, `GPIO15` CS, `GPIO02` DC
 - **Touchscreen:** XPT2046 resistive touch on dedicated SPI bus (`spi_touch`)
   - `GPIO25` CLK, `GPIO32` MOSI, `GPIO39` MISO, `GPIO33` CS, `GPIO36` IRQ
