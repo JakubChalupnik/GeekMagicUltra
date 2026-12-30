@@ -5,11 +5,11 @@ Custom ESPHome firmware for the **Cheap Yellow Display (CYD / ESP32-2432S028R 2-
 ## Hardware Overview
 - **Device:** ESP32-2432S028R (2-USB: USB-C + Micro-USB, ST7789 variant)
 - **MCU:** ESP-WROOM-32 (`esp32dev`, ESP-IDF framework)
-- **Display:** 2.8" 320×240 ST7789 SPI (`mipi_spi`, model `ESP32-2432S028-7789`, landscape `rotation: 90°`)
+- **Display:** 2.8" 240×320 ST7789 SPI (`mipi_spi`, model `ESP32-2432S028-7789`, portrait `rotation: 0°`)
   - Display SPI (`spi_display`): `GPIO14` CLK, `GPIO13` MOSI, `GPIO12` MISO, `GPIO15` CS, `GPIO02` DC
 - **Touchscreen:** XPT2046 resistive touch on dedicated SPI bus (`spi_touch`)
   - `GPIO25` CLK, `GPIO32` MOSI, `GPIO39` MISO, `GPIO33` CS, `GPIO36` IRQ
-- **Backlight:** `GPIO21` (`ledc` PWM, active high, `gamma_correct: 1.8`). Boots directly to **85%** brightness (`transition_length: 0s`) and remains controllable via the Home Assistant `Backlight` light entity.
+- **Backlight & Ambient Light:** `GPIO21` (`ledc` PWM, active high, `gamma_correct: 1.8`) paired with the front-facing LDR optoresistor on `GPIO34` (`adc`, `attenuation: auto`). Boots directly to **85%** brightness (`transition_length: 0s`), then smoothly adapts between **25%** (dark) and **100%** (bright) while the Home Assistant **Auto Backlight** switch is ON (and leaves the backlight off if turned off manually).
 
 ## Screens & Navigation
 After the boot POST sequence completes, the display cycles every **10 seconds** (in `Auto` mode), can be cycled immediately by **tapping the touchscreen**, and can also be pinned to a specific screen via the Home Assistant **Display Screen** `select` entity (`Auto`, `Atmos`, `qBittorrent`, `OMV`):
@@ -21,7 +21,7 @@ After the boot POST sequence completes, the display cycles every **10 seconds** 
    - Displays the device's IPv4 address (`[ NET.IP ]`) and firmware version (`SARIF // FW`).
 2. **`HIVE // ATMOS`** *(clock & weather)*
    - Fixed-position time only (no date): hours right-aligned left of center, minutes left-aligned right of center, blinking colon at center so digits never shift (shows `--:--` in dim amber until time syncs).
-   - Whole-degree outdoor temperature (`%.0f°C`) and uppercase weather condition (`RAINY`, `CLOUDY`, etc.).
+   - Whole-degree outdoor temperature (`[ EXT.TEMP ]`, `%.0f°C`) above a full-width `[ CONDITION ]` row underneath for long uppercase weather statuses (`PARTLYCLOUDY`, `LIGHTNING-RAINY`, etc.).
 3. **`HIVE // QBIT`** *(qBittorrent monitor)*
    - Connection status (`CONNECTED` in amber) and transfer status (`IDLE`, `SEEDING`, `DOWNLOADING`, `UP / DOWN`).
    - **Alert override:** When `connection_status` is `firewalled` or `disconnected`, the display automatically force-switches to `HIVE // QBIT` with red corner brackets and a blinking inverted red `FIREWALLED` / `OFFLINE` banner until connectivity recovers.
@@ -39,13 +39,13 @@ After the boot POST sequence completes, the display cycles every **10 seconds** 
   - Boot status OK: Green (`color_green`, `80, 220, 100`)
   - Alert / error (`FIREWALLED` / `OFFLINE`): Red (`color_red`, `255, 55, 45`)
 - **Typography & Letter Spacing:**
-  - `font_clock`: `gfonts://Orbitron@600` (size `64`, `bpp: 4`, `+3 px` letter spacing)
+  - `font_clock`: `gfonts://Orbitron@600` (size `56`, `bpp: 4`, `+3 px` letter spacing)
   - `font_medium`: `gfonts://Orbitron@500` (size `24`, `bpp: 4`, `+2 px` letter spacing)
   - `font_small`: `gfonts://Share Tech Mono` (size `13`, `bpp: 4`, `+1 px` letter spacing)
 - **UI Conventions:**
-  - Shared outer dim frame (`312×232` with 4 px margin on all sides) with amber Sarif corner brackets (red during active qBittorrent alerts).
-  - Consistent header bar (`HIVE // <SCREEN>` on the left, dynamic `NODE-<last IPv4 octet>` on the right) and centered `SARIF // ...` footer with 3 page-indicator pips on the right.
-  - Uppercase technical bracketed labels (`[ BOOT.SEQ ]`, `[ EXT.TEMP ]`, `[ XFER.RATE ]`, `[ SYS.LOAD ]`, `[ NET.I/O ]`).
+  - Shared outer dim frame (`232×312` with 4 px margin on all sides) with amber Sarif corner brackets (red during active qBittorrent alerts).
+  - Consistent header bar (`HIVE // <SCREEN>` on the left, dynamic `NODE-<last IPv4 octet>` on the right), centered 3-pip page indicator above the footer divider, and centered `SARIF // ...` footer.
+  - Uppercase technical bracketed labels (`[ BOOT.SEQ ]`, `[ EXT.TEMP ]`, `[ CONDITION ]`, `[ XFER.RATE ]`, `[ SYS.LOAD ]`, `[ NET.I/O ]`).
 
 ## Home Assistant Entities
 ### Subscribed (from Home Assistant)
@@ -70,6 +70,8 @@ After the boot POST sequence completes, the display cycles every **10 seconds** 
 
 ### Exposed (to Home Assistant)
 - `light`: **Backlight** (`backlight`)
+- `switch`: **Auto Backlight** (`auto_backlight`, default `ON`)
+- `sensor`: **Ambient Light Voltage** (`ldr_voltage`, `GPIO34`)
 - `select`: **Display Screen** (`display_screen_mode`: `Auto`, `Atmos`, `qBittorrent`, `OMV`)
 
 ## Development & CLI Agent Workflow

@@ -85,6 +85,13 @@ select:
               id(active_screen) = 2;
             }
 
+switch:
+  - platform: template
+    id: auto_backlight
+    name: "Auto Backlight"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
 interval:
   - interval: 1s
     then:
@@ -164,7 +171,7 @@ light:
 font:
   - file: "gfonts://Orbitron@600"
     id: font_clock
-    size: 64
+    size: 56
     bpp: 4
     glyphs: "0123456789:- "
 
@@ -216,6 +223,43 @@ time:
     id: ha_time
 
 sensor:
+  - platform: adc
+    pin: GPIO34
+    id: ldr_voltage
+    name: "Ambient Light Voltage"
+    attenuation: auto
+    update_interval: 1s
+    filters:
+      - sliding_window_moving_average:
+          window_size: 5
+          send_every: 2
+    on_value:
+      then:
+        - if:
+            condition:
+              switch.is_on: auto_backlight
+            then:
+              - lambda: |-
+                  // CYD LDR on GPIO34: brighter light = lower voltage, darker = higher voltage
+                  // Logarithmic curve across [0.08V .. 0.50V] -> [100% .. 25%]
+                  const float v_bright = 0.08f;
+                  const float v_dark   = 0.50f;
+                  const float b_min    = 0.25f;
+                  const float b_max    = 1.00f;
+
+                  if (std::isnan(x)) return;
+                  float v = std::max(v_bright, std::min(x, v_dark));
+                  float t = std::log(v / v_bright) / std::log(v_dark / v_bright);
+                  float target = b_max - t * (b_max - b_min);
+
+                  auto state = id(backlight).remote_values;
+                  if (state.is_on() && std::fabs(state.get_brightness() - target) >= 0.03f) {
+                    auto call = id(backlight).turn_on();
+                    call.set_brightness(target);
+                    call.set_transition_length(1000);
+                    call.perform();
+                  }
+
   - platform: homeassistant
     id: outdoor_temperature
     entity_id: sensor.40_b7_fc_0a_dd_cf_ddcf_temperature
@@ -352,8 +396,8 @@ display:
     # Flip invert_colors or color_order (RGB/BGR) if colors look wrong on your CYD panel batch
     invert_colors: false
     color_order: BGR
-    # Landscape 320x240 (switch between 90° and 270° to rotate 180°)
-    rotation: 90°
+    # Portrait 240x320 (switch between 0° and 180° to flip vertically)
+    rotation: 0°
     auto_clear_enabled: false
     update_interval: 1s
 
@@ -455,28 +499,28 @@ display:
       bool qbt_disconnected = (qbt_conn == "DISCONNECTED");
       bool qbt_alert = (!id(startup_screen) && (qbt_firewalled || qbt_disconnected));
 
-      // Outer frame (320x240 landscape, 4px margin on all sides)
-      it.rectangle(4, 4, 312, 232, id(color_dim));
+      // Outer frame (240x320 portrait, 4px margin on all sides)
+      it.rectangle(4, 4, 232, 312, id(color_dim));
 
       // Sarif / Hive outer corner brackets
       auto corner_col = qbt_alert ? id(color_red) : id(color_amber);
       it.line(4, 4, 22, 4, corner_col);
       it.line(4, 4, 4, 22, corner_col);
-      it.line(297, 4, 315, 4, corner_col);
-      it.line(315, 4, 315, 22, corner_col);
-      it.line(4, 235, 22, 235, corner_col);
-      it.line(4, 217, 4, 235, corner_col);
-      it.line(297, 235, 315, 235, corner_col);
-      it.line(315, 217, 315, 235, corner_col);
+      it.line(217, 4, 235, 4, corner_col);
+      it.line(235, 4, 235, 22, corner_col);
+      it.line(4, 315, 22, 315, corner_col);
+      it.line(4, 297, 4, 315, corner_col);
+      it.line(217, 315, 235, 315, corner_col);
+      it.line(235, 297, 235, 315, corner_col);
 
-      // Screen page indicator pips in footer right corner (screens 0..2)
+      // Centered screen page indicator pips above footer divider (screens 0..2)
       auto draw_page_pips = [&](int current_idx, Color active_col) {
         for (int i = 0; i < 3; i++) {
-          int px = 286 + i * 8;
+          int px = 110 + i * 8;
           if (i == current_idx) {
-            it.filled_rectangle(px, 222, 4, 4, active_col);
+            it.filled_rectangle(px, 282, 4, 4, active_col);
           } else {
-            it.rectangle(px, 222, 4, 4, id(color_dim));
+            it.rectangle(px, 282, 4, 4, id(color_dim));
           }
         }
       };
@@ -487,29 +531,29 @@ display:
         if (stage > 5) stage = 5;
 
         // HEADER BAR
-        it.filled_rectangle(12, 11, 4, 14, id(color_amber));
-        draw_txt(21, 12, id(font_small), id(color_amber),
+        it.filled_rectangle(11, 11, 4, 15, id(color_amber));
+        draw_txt(20, 12, id(font_small), id(color_amber),
                  TextAlign::TOP_LEFT, "HIVE // POST");
-        draw_txt(306, 12, id(font_small), id(color_dim),
+        draw_txt(228, 12, id(font_small), id(color_dim),
                  TextAlign::TOP_RIGHT, node_id);
-        it.line(12, 29, 307, 29, id(color_dim));
+        it.line(11, 30, 228, 30, id(color_dim));
 
         // BOOT TITLE + PROGRESS
-        draw_txt(14, 33, id(font_medium), id(color_amber),
+        draw_txt(12, 38, id(font_medium), id(color_amber),
                  TextAlign::TOP_LEFT, "SYS.BOOT");
-        draw_fmt(306, 46, id(font_small),
+        draw_fmt(228, 52, id(font_small),
                  stage >= 5 ? id(color_green) : id(color_amber),
                  TextAlign::TOP_RIGHT, "%d%%", stage * 20);
 
-        it.line(12, 65, 307, 65, id(color_dim));
-        int prog_w = (stage * 296) / 5;
+        it.line(11, 74, 228, 74, id(color_dim));
+        int prog_w = (stage * 218) / 5;
         if (prog_w > 0) {
-          it.filled_rectangle(12, 65, prog_w, 2,
+          it.filled_rectangle(11, 74, prog_w, 3,
                               stage >= 5 ? id(color_green) : id(color_amber));
         }
 
         // POST DIAGNOSTIC SEQUENCE
-        draw_txt(14, 72, id(font_small), id(color_dim),
+        draw_txt(12, 88, id(font_small), id(color_dim),
                  TextAlign::TOP_LEFT, "[ BOOT.SEQ ]");
 
         auto draw_step = [&](int y, const char* label, bool ok, bool waiting) {
@@ -517,42 +561,42 @@ display:
                                : (waiting ? id(color_amber) : id(color_dim));
           auto label_col = (ok || waiting) ? id(color_amber) : id(color_dim);
           const char* status = ok ? "[ OK ]" : (waiting ? "[WAIT]" : "[ -- ]");
-          it.filled_rectangle(14, y + 3, 3, 8, status_col);
-          draw_txt(22, y, id(font_small), label_col, TextAlign::TOP_LEFT, label);
-          draw_txt(306, y, id(font_small), status_col, TextAlign::TOP_RIGHT, status);
+          it.filled_rectangle(12, y + 3, 3, 8, status_col);
+          draw_txt(20, y, id(font_small), label_col, TextAlign::TOP_LEFT, label);
+          draw_txt(228, y, id(font_small), status_col, TextAlign::TOP_RIGHT, status);
         };
 
-        draw_step(90,  "POWER ON",        stage >= 1, false);
-        draw_step(104, "ESP32 CORE",      stage >= 2, false);
-        draw_step(118, "ST7789 DISPLAY",  stage >= 3, false);
-        draw_step(132, "WIFI UPLINK",     stage >= 4, stage == 3);
-        draw_step(146, "SYSTEM READY",    stage >= 5, stage == 4);
+        draw_step(110, "POWER ON",        stage >= 1, false);
+        draw_step(129, "ESP32 CORE",      stage >= 2, false);
+        draw_step(148, "ST7789 DISPLAY",  stage >= 3, false);
+        draw_step(167, "WIFI UPLINK",     stage >= 4, stage == 3);
+        draw_step(186, "SYSTEM READY",    stage >= 5, stage == 4);
 
         // NETWORK INFORMATION
-        it.line(12, 165, 307, 165, id(color_dim));
-        it.filled_rectangle(12, 165, 64, 2, id(color_amber));
+        it.line(11, 212, 228, 212, id(color_dim));
+        it.filled_rectangle(11, 212, 52, 2, id(color_amber));
 
-        draw_txt(14, 172, id(font_small), id(color_dim),
+        draw_txt(12, 222, id(font_small), id(color_dim),
                  TextAlign::TOP_LEFT, "[ NET.IP ]");
 
         if (!id(wifi_ip).state.empty() &&
             id(wifi_ip).state != "0.0.0.0") {
           const char* ip_str = id(wifi_ip).state.c_str();
-          if (measure_txt(id(font_medium), ip_str, nullptr) <= 292) {
-            draw_txt(14, 181, id(font_medium), id(color_amber),
+          if (measure_txt(id(font_medium), ip_str, nullptr) <= 216) {
+            draw_txt(12, 236, id(font_medium), id(color_amber),
                      TextAlign::TOP_LEFT, ip_str);
           } else {
-            draw_txt(14, 192, id(font_small), id(color_amber),
+            draw_txt(12, 248, id(font_small), id(color_amber),
                      TextAlign::TOP_LEFT, ip_str);
           }
         } else {
-          draw_txt(14, 181, id(font_medium), id(color_dim),
+          draw_txt(12, 236, id(font_medium), id(color_dim),
                    TextAlign::TOP_LEFT, "NO LINK");
         }
 
         // FOOTER
-        it.line(12, 214, 307, 214, id(color_dim));
-        draw_txt(160, 218, id(font_small), id(color_dim),
+        it.line(11, 292, 228, 292, id(color_dim));
+        draw_txt(120, 297, id(font_small), id(color_dim),
                  TextAlign::TOP_CENTER, "SARIF // FW ${firmware_version}");
 
       } else if (qbt_alert || id(active_screen) == 1) {
@@ -560,27 +604,27 @@ display:
         bool blink = ((millis() / 1000) % 2) == 0;
 
         // HEADER BAR
-        it.filled_rectangle(12, 11, 4, 14, accent_col);
-        draw_txt(21, 12, id(font_small), accent_col,
+        it.filled_rectangle(11, 11, 4, 15, accent_col);
+        draw_txt(20, 12, id(font_small), accent_col,
                  TextAlign::TOP_LEFT, "HIVE // QBIT");
-        draw_txt(306, 12, id(font_small), id(color_dim),
+        draw_txt(228, 12, id(font_small), id(color_dim),
                  TextAlign::TOP_RIGHT, node_id);
-        it.line(12, 29, 307, 29, id(color_dim));
+        it.line(11, 30, 228, 30, id(color_dim));
 
         // CONNECTION STATUS / ALERT BANNER
         if (qbt_alert) {
           const char* alert_txt = qbt_firewalled ? "FIREWALLED" : "OFFLINE";
           if (blink) {
-            it.filled_rectangle(12, 36, 296, 29, id(color_red));
-            draw_txt(160, 34, id(font_medium), id(color_black),
+            it.filled_rectangle(11, 42, 218, 34, id(color_red));
+            draw_txt(120, 43, id(font_medium), id(color_black),
                      TextAlign::TOP_CENTER, alert_txt, id(color_red));
           } else {
-            it.rectangle(12, 36, 296, 29, id(color_red));
-            draw_txt(160, 34, id(font_medium), id(color_red),
+            it.rectangle(11, 42, 218, 34, id(color_red));
+            draw_txt(120, 43, id(font_medium), id(color_red),
                      TextAlign::TOP_CENTER, alert_txt);
           }
         } else {
-          draw_txt(14, 33, id(font_small), id(color_dim),
+          draw_txt(12, 38, id(font_small), id(color_dim),
                    TextAlign::TOP_LEFT, "[ NET.LINK ]");
 
           if (id(qbt_status).has_state()) {
@@ -588,27 +632,27 @@ display:
             for (auto &c : st) c = toupper(c);
             if (st == "UP_DOWN") st = "UP / DOWN";
             auto st_col = (st == "IDLE") ? id(color_dim) : id(color_amber);
-            draw_txt(306, 33, id(font_small), st_col,
+            draw_txt(228, 38, id(font_small), st_col,
                      TextAlign::TOP_RIGHT, st.c_str());
           }
 
           if (qbt_conn == "CONNECTED") {
-            it.filled_rectangle(14, 49, 5, 17, id(color_amber));
-            draw_txt(24, 41, id(font_medium), id(color_amber),
+            it.filled_rectangle(12, 60, 5, 17, id(color_amber));
+            draw_txt(22, 52, id(font_medium), id(color_amber),
                      TextAlign::TOP_LEFT, "CONNECTED");
           } else {
-            it.filled_rectangle(14, 49, 5, 17, id(color_dim));
-            draw_txt(24, 41, id(font_medium), id(color_dim),
+            it.filled_rectangle(12, 60, 5, 17, id(color_dim));
+            draw_txt(22, 52, id(font_medium), id(color_dim),
                      TextAlign::TOP_LEFT, "NO DATA");
           }
         }
 
         // DIVIDER 1
-        it.line(12, 72, 307, 72, id(color_dim));
-        it.filled_rectangle(12, 72, 64, 2, accent_col);
+        it.line(11, 92, 228, 92, id(color_dim));
+        it.filled_rectangle(11, 92, 52, 2, accent_col);
 
         // TRANSFER SPEEDS (input in MB/s, auto-scales to KB/s below 1 MB/s)
-        draw_txt(14, 78, id(font_small), id(color_dim),
+        draw_txt(12, 102, id(font_small), id(color_dim),
                  TextAlign::TOP_LEFT, "[ XFER.RATE ]");
 
         auto draw_speed = [&](int label_y, int val_y, const char* tag, sensor::Sensor* s) {
@@ -617,116 +661,116 @@ display:
             if (mb < 0.0f) mb = 0.0f;
             float kb = mb * 1000.0f;
             auto col = (kb >= 0.5f) ? id(color_amber) : id(color_dim);
-            draw_txt(14, label_y, id(font_small), col, TextAlign::TOP_LEFT, tag);
+            draw_txt(12, label_y, id(font_small), col, TextAlign::TOP_LEFT, tag);
             if (mb >= 100.0f) {
-              draw_fmt(306, val_y, id(font_medium), col,
+              draw_fmt(228, val_y, id(font_medium), col,
                        TextAlign::TOP_RIGHT, "%.0f MB/s", mb);
             } else if (mb >= 1.0f) {
-              draw_fmt(306, val_y, id(font_medium), col,
+              draw_fmt(228, val_y, id(font_medium), col,
                        TextAlign::TOP_RIGHT, "%.1f MB/s", mb);
             } else {
-              draw_fmt(306, val_y, id(font_medium), col,
+              draw_fmt(228, val_y, id(font_medium), col,
                        TextAlign::TOP_RIGHT, "%.0f KB/s", kb);
             }
           } else {
-            draw_txt(14, label_y, id(font_small), id(color_dim),
+            draw_txt(12, label_y, id(font_small), id(color_dim),
                      TextAlign::TOP_LEFT, tag);
-            draw_txt(306, val_y, id(font_medium), id(color_dim),
+            draw_txt(228, val_y, id(font_medium), id(color_dim),
                      TextAlign::TOP_RIGHT, "--");
           }
         };
 
-        draw_speed(98,  87,  "[ DOWN ]", id(qbt_download_speed));
-        draw_speed(125, 114, "[ UP ]",   id(qbt_upload_speed));
+        draw_speed(130, 119, "[ DOWN ]", id(qbt_download_speed));
+        draw_speed(164, 153, "[ UP ]",   id(qbt_upload_speed));
 
         // DIVIDER 2
-        it.line(12, 147, 307, 147, id(color_dim));
-        it.filled_rectangle(12, 147, 64, 2, accent_col);
+        it.line(11, 192, 228, 192, id(color_dim));
+        it.filled_rectangle(11, 192, 52, 2, accent_col);
 
         // BOTTOM 2-COLUMN STATS: ACTIVE TORRENTS | GLOBAL RATIO
-        it.line(160, 154, 160, 208, id(color_dim));
+        it.line(120, 204, 120, 268, id(color_dim));
 
-        draw_txt(14, 154, id(font_small), id(color_dim),
+        draw_txt(12, 206, id(font_small), id(color_dim),
                  TextAlign::TOP_LEFT, "[ ACTIVE ]");
         if (id(qbt_active_torrents).has_state() &&
             !std::isnan(id(qbt_active_torrents).state)) {
-          draw_fmt(14, 169, id(font_medium), id(color_amber),
+          draw_fmt(12, 226, id(font_medium), id(color_amber),
                    TextAlign::TOP_LEFT, "%.0f", id(qbt_active_torrents).state);
         } else {
-          draw_txt(14, 169, id(font_medium), id(color_dim),
+          draw_txt(12, 226, id(font_medium), id(color_dim),
                    TextAlign::TOP_LEFT, "--");
         }
         if (id(qbt_all_torrents).has_state() &&
             !std::isnan(id(qbt_all_torrents).state)) {
-          draw_fmt(150, 183, id(font_small), id(color_dim),
+          draw_fmt(112, 240, id(font_small), id(color_dim),
                    TextAlign::TOP_RIGHT, "/ %.0f",
                    id(qbt_all_torrents).state);
         }
 
-        draw_txt(170, 154, id(font_small), id(color_dim),
+        draw_txt(128, 206, id(font_small), id(color_dim),
                  TextAlign::TOP_LEFT, "[ RATIO ]");
         if (id(qbt_global_ratio).has_state() &&
             !std::isnan(id(qbt_global_ratio).state)) {
-          draw_fmt(170, 169, id(font_medium), id(color_amber),
+          draw_fmt(128, 226, id(font_medium), id(color_amber),
                    TextAlign::TOP_LEFT, "%.2f", id(qbt_global_ratio).state);
         } else {
-          draw_txt(170, 169, id(font_medium), id(color_dim),
+          draw_txt(128, 226, id(font_medium), id(color_dim),
                    TextAlign::TOP_LEFT, "--");
         }
 
         // FOOTER
-        it.line(12, 214, 307, 214, id(color_dim));
+        draw_page_pips(1, accent_col);
+        it.line(11, 292, 228, 292, id(color_dim));
         const char* footer_txt = qbt_firewalled ? "SARIF // CHECK PORT FORWARD"
                                  : (qbt_disconnected ? "SARIF // CLIENT OFFLINE"
                                                      : "SARIF // QBIT TELEMETRY");
-        draw_txt(160, 218, id(font_small),
+        draw_txt(120, 297, id(font_small),
                  qbt_alert ? id(color_red) : id(color_dim),
                  TextAlign::TOP_CENTER, footer_txt);
-        draw_page_pips(1, accent_col);
 
       } else if (id(active_screen) == 2) {
         // HEADER BAR
-        it.filled_rectangle(12, 11, 4, 14, id(color_amber));
-        draw_txt(21, 12, id(font_small), id(color_amber),
+        it.filled_rectangle(11, 11, 4, 15, id(color_amber));
+        draw_txt(20, 12, id(font_small), id(color_amber),
                  TextAlign::TOP_LEFT, "HIVE // OMV");
-        draw_txt(306, 12, id(font_small), id(color_dim),
+        draw_txt(228, 12, id(font_small), id(color_dim),
                  TextAlign::TOP_RIGHT, node_id);
-        it.line(12, 29, 307, 29, id(color_dim));
+        it.line(11, 30, 228, 30, id(color_dim));
 
         // SYSTEM LOAD BARS (CPU, MEM, DISK)
-        draw_txt(14, 34, id(font_small), id(color_dim),
+        draw_txt(12, 40, id(font_small), id(color_dim),
                  TextAlign::TOP_LEFT, "[ SYS.LOAD ]");
 
         auto draw_bar = [&](int label_y, int bar_y, const char* label, sensor::Sensor* s) {
-          draw_txt(14, label_y, id(font_small), id(color_amber),
+          draw_txt(12, label_y, id(font_small), id(color_amber),
                    TextAlign::TOP_LEFT, label);
-          it.rectangle(14, bar_y, 292, 7, id(color_dim));
+          it.rectangle(12, bar_y, 216, 8, id(color_dim));
           if (s->has_state() && !std::isnan(s->state)) {
             float pct = s->state;
             if (pct < 0.0f) pct = 0.0f;
             if (pct > 100.0f) pct = 100.0f;
-            draw_fmt(306, label_y, id(font_small), id(color_amber),
+            draw_fmt(228, label_y, id(font_small), id(color_amber),
                      TextAlign::TOP_RIGHT, "%.0f%%", pct);
-            int fill_w = (int)((pct / 100.0f) * 292.0f + 0.5f);
+            int fill_w = (int)((pct / 100.0f) * 216.0f + 0.5f);
             if (fill_w > 0) {
-              it.filled_rectangle(14, bar_y, fill_w, 7, id(color_amber));
+              it.filled_rectangle(12, bar_y, fill_w, 8, id(color_amber));
             }
           } else {
-            draw_txt(306, label_y, id(font_small), id(color_dim),
+            draw_txt(228, label_y, id(font_small), id(color_dim),
                      TextAlign::TOP_RIGHT, "--%");
           }
         };
 
-        draw_bar(50,  64,  "CPU",  id(omv_cpu_usage));
-        draw_bar(77,  91,  "MEM",  id(omv_memory_usage));
-        draw_bar(104, 118, "DISK", id(omv_disk_usage));
+        draw_bar(62,  79,  "CPU",  id(omv_cpu_usage));
+        draw_bar(98,  115, "MEM",  id(omv_memory_usage));
+        draw_bar(134, 151, "DISK", id(omv_disk_usage));
 
         // DIVIDER
-        it.line(12, 133, 307, 133, id(color_dim));
-        it.filled_rectangle(12, 133, 64, 2, id(color_amber));
+        it.line(11, 174, 228, 174, id(color_dim));
+        it.filled_rectangle(11, 174, 52, 2, id(color_amber));
 
         // NETWORK THROUGHPUT (input in Mbit/s, auto-scales to Kb/s below 1 Mbit/s)
-        draw_txt(14, 140, id(font_small), id(color_dim),
+        draw_txt(12, 186, id(font_small), id(color_dim),
                  TextAlign::TOP_LEFT, "[ NET.I/O ]");
 
         auto draw_rate = [&](int label_y, int val_y, const char* tag, sensor::Sensor* s) {
@@ -735,100 +779,103 @@ display:
             if (mbps < 0.0f) mbps = 0.0f;
             float kbps = mbps * 1000.0f;
             auto col = (kbps >= 0.5f) ? id(color_amber) : id(color_dim);
-            draw_txt(14, label_y, id(font_small), col, TextAlign::TOP_LEFT, tag);
+            draw_txt(12, label_y, id(font_small), col, TextAlign::TOP_LEFT, tag);
             if (mbps >= 100.0f) {
-              draw_fmt(306, val_y, id(font_medium), col,
+              draw_fmt(228, val_y, id(font_medium), col,
                        TextAlign::TOP_RIGHT, "%.0f Mb/s", mbps);
             } else if (mbps >= 1.0f) {
-              draw_fmt(306, val_y, id(font_medium), col,
+              draw_fmt(228, val_y, id(font_medium), col,
                        TextAlign::TOP_RIGHT, "%.1f Mb/s", mbps);
             } else {
-              draw_fmt(306, val_y, id(font_medium), col,
+              draw_fmt(228, val_y, id(font_medium), col,
                        TextAlign::TOP_RIGHT, "%.0f Kb/s", kbps);
             }
           } else {
-            draw_txt(14, label_y, id(font_small), id(color_dim),
+            draw_txt(12, label_y, id(font_small), id(color_dim),
                      TextAlign::TOP_LEFT, tag);
-            draw_txt(306, val_y, id(font_medium), id(color_dim),
+            draw_txt(228, val_y, id(font_medium), id(color_dim),
                      TextAlign::TOP_RIGHT, "--");
           }
         };
 
-        draw_rate(161, 151, "[ RX ]", id(omv_net_rx));
-        draw_rate(189, 179, "[ TX ]", id(omv_net_tx));
+        draw_rate(214, 203, "[ RX ]", id(omv_net_rx));
+        draw_rate(248, 237, "[ TX ]", id(omv_net_tx));
 
         // FOOTER
-        it.line(12, 214, 307, 214, id(color_dim));
-        draw_txt(160, 218, id(font_small), id(color_dim),
-                 TextAlign::TOP_CENTER, "SARIF // OMV TELEMETRY");
         draw_page_pips(2, id(color_amber));
+        it.line(11, 292, 228, 292, id(color_dim));
+        draw_txt(120, 297, id(font_small), id(color_dim),
+                 TextAlign::TOP_CENTER, "SARIF // OMV TELEMETRY");
 
       } else {
         // HEADER BAR
-        it.filled_rectangle(12, 11, 4, 14, id(color_amber));
-        draw_txt(21, 12, id(font_small), id(color_amber),
+        it.filled_rectangle(11, 11, 4, 15, id(color_amber));
+        draw_txt(20, 12, id(font_small), id(color_amber),
                  TextAlign::TOP_LEFT, "HIVE // ATMOS");
-        draw_txt(306, 12, id(font_small), id(color_dim),
+        draw_txt(228, 12, id(font_small), id(color_dim),
                  TextAlign::TOP_RIGHT, node_id);
-        it.line(12, 29, 307, 29, id(color_dim));
+        it.line(11, 30, 228, 30, id(color_dim));
 
         // CLOCK (fixed-position hours & minutes, blinking colon)
         auto now = id(ha_time).now();
         if (now.is_valid()) {
-          draw_fmt(147, 44, id(font_clock),
+          draw_fmt(109, 54, id(font_clock),
                    id(color_amber), TextAlign::TOP_RIGHT,
                    "%02d", now.hour);
           if (now.second % 2 == 0) {
-            draw_txt(160, 44, id(font_clock),
+            draw_txt(120, 54, id(font_clock),
                      id(color_amber), TextAlign::TOP_CENTER, ":");
           }
-          draw_fmt(173, 44, id(font_clock),
+          draw_fmt(131, 54, id(font_clock),
                    id(color_amber), TextAlign::TOP_LEFT,
                    "%02d", now.minute);
         } else {
-          draw_txt(147, 44, id(font_clock),
+          draw_txt(109, 54, id(font_clock),
                    id(color_dim), TextAlign::TOP_RIGHT, "--");
-          draw_txt(160, 44, id(font_clock),
+          draw_txt(120, 54, id(font_clock),
                    id(color_dim), TextAlign::TOP_CENTER, ":");
-          draw_txt(173, 44, id(font_clock),
+          draw_txt(131, 54, id(font_clock),
                    id(color_dim), TextAlign::TOP_LEFT, "--");
         }
 
         // DIVIDER
-        it.line(12, 128, 307, 128, id(color_dim));
-        it.filled_rectangle(12, 128, 64, 2, id(color_amber));
+        it.line(11, 146, 228, 146, id(color_dim));
+        it.filled_rectangle(11, 146, 52, 2, id(color_amber));
 
-        // CURRENT WEATHER BLOCK
-        draw_txt(14, 136, id(font_small), id(color_dim),
+        // CURRENT WEATHER BLOCK (temperature on top, full-width condition underneath)
+        draw_txt(12, 158, id(font_small), id(color_dim),
                  TextAlign::TOP_LEFT, "[ EXT.TEMP ]");
 
         if (id(outdoor_temperature).has_state() &&
             !std::isnan(id(outdoor_temperature).state)) {
-          draw_fmt(14, 162, id(font_medium), id(color_amber),
+          draw_fmt(12, 174, id(font_medium), id(color_amber),
                    TextAlign::TOP_LEFT, "%.0f°C", id(outdoor_temperature).state);
         } else {
-          draw_txt(14, 162, id(font_medium), id(color_dim),
+          draw_txt(12, 174, id(font_medium), id(color_dim),
                    TextAlign::TOP_LEFT, "--°C");
         }
+
+        draw_txt(12, 214, id(font_small), id(color_dim),
+                 TextAlign::TOP_LEFT, "[ CONDITION ]");
 
         if (id(weather_condition).has_state()) {
           std::string cond = id(weather_condition).state;
           for (auto &c : cond) c = toupper(c);
-          if (measure_txt(id(font_medium), cond.c_str(), nullptr) <= 200) {
-            draw_txt(306, 162, id(font_medium), id(color_amber),
-                     TextAlign::TOP_RIGHT, cond.c_str());
+          if (measure_txt(id(font_medium), cond.c_str(), nullptr) <= 216) {
+            draw_txt(12, 230, id(font_medium), id(color_amber),
+                     TextAlign::TOP_LEFT, cond.c_str());
           } else {
-            draw_txt(306, 174, id(font_small), id(color_amber),
-                     TextAlign::TOP_RIGHT, cond.c_str());
+            draw_txt(12, 240, id(font_small), id(color_amber),
+                     TextAlign::TOP_LEFT, cond.c_str());
           }
         } else {
-          draw_txt(306, 162, id(font_medium), id(color_dim),
-                   TextAlign::TOP_RIGHT, "NO DATA");
+          draw_txt(12, 230, id(font_medium), id(color_dim),
+                   TextAlign::TOP_LEFT, "NO DATA");
         }
 
         // FOOTER
-        it.line(12, 214, 307, 214, id(color_dim));
-        draw_txt(160, 218, id(font_small), id(color_dim),
-                 TextAlign::TOP_CENTER, "SARIF // LOCAL TELEMETRY");
         draw_page_pips(0, id(color_amber));
+        it.line(11, 292, 228, 292, id(color_dim));
+        draw_txt(120, 297, id(font_small), id(color_dim),
+                 TextAlign::TOP_CENTER, "SARIF // LOCAL TELEMETRY");
       }

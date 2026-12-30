@@ -16,18 +16,18 @@ Technical handoff notes so any coding agent can continue editing this firmware c
 
 ## Hardware & Display Constraints
 - **MCU:** ESP32 (`esp32dev`, `esp-idf` framework). Current build footprint: **RAM ~27.6%** (~50 KB / 181 KB), **Flash ~51.6%** (~947 KB / 1.84 MB).
-- **Display:** 2.8" 320×240 ST7789 (`mipi_spi`, model `ESP32-2432S028-7789`, `buffer_size: 25%`, `rotation: 90°` implemented via hardware MADCTL transform, `update_interval: 1s`).
-  - Native dimensions are `240×320`; `rotation: 90°` exposes a **320×240** logical canvas (`x: 0..319`, `y: 0..239`).
+- **Display:** 2.8" 240×320 ST7789 (`mipi_spi`, model `ESP32-2432S028-7789`, `buffer_size: 25%`, portrait `rotation: 0°`, `update_interval: 1s`).
+  - Logical canvas is **240×320** (`x: 0..239`, `y: 0..319`).
   - Display SPI (`spi_display`): `GPIO14` CLK, `GPIO13` MOSI, `GPIO12` MISO (`ignore_strapping_warning: true`). CS (`GPIO15`) and DC (`GPIO02`) are provided by the `ESP32-2432S028-7789` model preset.
-  - **Panel batch tweaks:** If colors appear inverted or red/blue swapped on a given CYD-2USB batch, toggle `invert_colors` (`false` ↔ `true`) or `color_order` (`BGR` ↔ `RGB`). Flip `rotation: 90°` to `270°` if mounted upside down.
+  - **Panel batch tweaks:** If colors appear inverted or red/blue swapped on a given CYD-2USB batch, toggle `invert_colors` (`false` ↔ `true`) or `color_order` (`BGR` ↔ `RGB`). Flip `rotation: 0°` to `180°` to invert portrait vertically.
 - **Touchscreen:** XPT2046 on a **separate** SPI bus (`spi_touch`: `GPIO25` CLK, `GPIO32` MOSI, `GPIO39` MISO; `cs_pin: GPIO33`, `interrupt_pin: GPIO36`, `threshold: 400`).
-- **Safe Area & Layout Grid (320×240, full screen visible):**
-  - Outer frame: `it.rectangle(4, 4, 312, 232, id(color_dim))` (spans `x: 4..315`, `y: 4..235`).
-  - Corner brackets: 8 amber lines (red during `qbt_alert`) at `(4,4)`, `(315,4)`, `(4,235)`, `(315,235)`, length `18 px`.
-  - Header bar: `y = 11..29` (4×14 accent rect at `x = 12`, title at `x = 21, y = 12`, `node_id` right-aligned at `x = 306, y = 12`, divider at `y = 29`).
-  - Content zone: `x = 12..307` (`296 px` wide), `y = 33..210` (`177 px` tall).
-  - Footer: divider at `y = 214`, centered `font_small` text at `(160, 218)`, 3 screen indicator pips (`4×4`) at `x = 286, 294, 302`, `y = 222`.
-- **Backlight Boot Behavior:** `GPIO21` (`ledc`, active high — **not** inverted on CYD). `light` (`backlight`) uses `gamma_correct: 1.8` and `restore_mode: ALWAYS_OFF` paired with `esphome.on_boot` (`priority: 250`) turning on `backlight` at `85%` (`transition_length: 0s`) to avoid a 100% power-on flash while keeping the TN panel comfortably bright.
+- **Safe Area & Layout Grid (240×320 portrait, full screen visible):**
+  - Outer frame: `it.rectangle(4, 4, 232, 312, id(color_dim))` (spans `x: 4..235`, `y: 4..315`).
+  - Corner brackets: 8 amber lines (red during `qbt_alert`) at `(4,4)`, `(235,4)`, `(4,315)`, `(235,315)`, length `18 px`.
+  - Header bar: `y = 11..30` (4×15 accent rect at `x = 11`, title at `x = 20, y = 12`, `node_id` right-aligned at `x = 228, y = 12`, divider at `y = 30`).
+  - Content zone: `x = 11..228` (`218 px` wide), `y = 34..276` (`242 px` tall).
+  - Footer: centered 3-pip page indicator (`4×4`) at `x = 110, 118, 126`, `y = 282`; divider at `y = 292`; centered `font_small` text at `(120, 297)`.
+- **Backlight & LDR Auto-Brightness:** `GPIO21` (`ledc`, active high — **not** inverted on CYD). `light` (`backlight`) uses `gamma_correct: 1.8` and `restore_mode: ALWAYS_OFF` paired with `esphome.on_boot` (`priority: 250`) turning on `backlight` at `85%` (`transition_length: 0s`). Front LDR on `GPIO34` (`adc`, `attenuation: auto`, 5-sample moving average) maps `0.08 V` (bright) → `100%` to `0.50 V` (dark) → `25%` on a logarithmic curve with `1s` transitions and `3%` hysteresis whenever `auto_backlight` is ON and `backlight` is ON.
 
 ## Font Metrics & Custom Letter-Spacing Helper
 ESPHome's `font:` YAML does not provide a letter-spacing/tracking option. **No ESPHome source code, libraries, or TTF font files are modified or patched** — the entire mechanism is self-contained C++ inside `config.yaml`'s `display:` lambda.
@@ -38,7 +38,7 @@ ESPHome's `font:` YAML does not provide a letter-spacing/tracking option. **No E
 - **`get_spacing(font::Font *f)`**:
   - `font_small` (`Share Tech Mono` 13, `bpp: 4`): **`+1 px`**
   - `font_medium` (`Orbitron@500` 24, `bpp: 4`): **`+2 px`**
-  - `font_clock` (`Orbitron@600` 64, `bpp: 4`, clock glyphs only): **`+3 px`**
+  - `font_clock` (`Orbitron@600` 56, `bpp: 4`, clock glyphs only): **`+3 px`**
 - **`measure_txt(f, text, &min_x)`**: Returns exact pixel width including extra spacing (used for alignment and overflow fallback on IPv4 / long weather condition strings).
 - **`draw_txt(x, y, f, col, align, text, bg = Color::BLACK)`**: Supports `TextAlign::TOP_LEFT`, `TextAlign::TOP_CENTER`, and `TextAlign::TOP_RIGHT`. Pass `bg` explicitly over non-black backgrounds (e.g., `id(color_red)` on the inverted blinking alert banner).
 - **`draw_fmt(x, y, f, col, align, fmt, args...)`**: `snprintf` wrapper around `draw_txt`. Use `draw_txt` for plain strings without format specifiers to avoid `-Wformat` warnings.
@@ -78,5 +78,5 @@ ESPHome's `font:` YAML does not provide a letter-spacing/tracking option. **No E
 2. Add internal `homeassistant` sensors under `sensor:` / `text_sensor:` in `config.yaml`.
 3. Add the new option to `display_screen_mode` (`options:` and `on_value:` mapping to `active_screen = N`).
 4. Update the modulo in `interval:` and `touchscreen.on_touch` (`(id(active_screen) + 1) % (N + 1)`), plus the `opts[]` array in `on_touch` and `draw_page_pips` count.
-5. Add an `else if (id(active_screen) == N)` branch in the `display:` lambda reusing the shared 320×240 frame, header, `draw_txt`/`draw_fmt`, `!std::isnan(...)` checks, and `y = 214` / `y = 218` footer.
+5. Add an `else if (id(active_screen) == N)` branch in the `display:` lambda reusing the shared 240×320 frame, header, `draw_txt`/`draw_fmt`, `!std::isnan(...)` checks, centered pips (`y = 282`), and `y = 292` / `y = 297` footer.
 6. Validate with `esphome compile config.yaml` and check RAM/Flash usage and compiler warnings.
