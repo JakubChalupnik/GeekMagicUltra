@@ -1,22 +1,26 @@
-# GeekMagic SmallTV Ultra — ESPHome (HIVE HUD)
+# CYD (ESP32-2432S028R) — ESPHome (HIVE HUD)
 
-Custom ESPHome firmware for the **GeekMagic SmallTV Ultra** (ESP8266 / ESP-12F with a 240×240 ST7789V IPS TFT display), styled after the *Deus Ex: Human Revolution* HUD and **The Hive** club aesthetic.
+Custom ESPHome firmware for the **Cheap Yellow Display (CYD / ESP32-2432S028R 2-USB)** (ESP32 with a 2.8" 320×240 ST7789 TFT display and XPT2046 resistive touchscreen), styled after the *Deus Ex: Human Revolution* HUD and **The Hive** club aesthetic.
 
 ## Hardware Overview
-- **Device:** GeekMagic SmallTV Ultra
-- **MCU:** ESP-12F (ESP8266, `esp12e` board in ESPHome)
-- **Display:** 1.54" 240×240 ST7789V SPI (`GPIO14` CLK, `GPIO13` MOSI, `GPIO00` DC, `GPIO02` RST, `GPIO05` PWM backlight)
-- **Backlight:** Boots directly to **40%** brightness (`transition_length: 0s`) and remains controllable via the Home Assistant `Backlight` light entity.
-- **Enclosure Note:** The bottom few pixels of the display are clipped by the case bezel—keep UI elements within `y = 3` to `y = 228` (footer divider at `y = 210`, footer text at `y = 214`).
+- **Device:** ESP32-2432S028R (2-USB: USB-C + Micro-USB, ST7789 variant)
+- **MCU:** ESP-WROOM-32 (`esp32dev`, ESP-IDF framework)
+- **Display:** 2.8" 320×240 ST7789 SPI (`mipi_spi`, model `ESP32-2432S028-7789`, landscape `rotation: 90°`)
+  - Display SPI (`spi_display`): `GPIO14` CLK, `GPIO13` MOSI, `GPIO12` MISO, `GPIO15` CS, `GPIO02` DC
+- **Touchscreen:** XPT2046 resistive touch on dedicated SPI bus (`spi_touch`)
+  - `GPIO25` CLK, `GPIO32` MOSI, `GPIO39` MISO, `GPIO33` CS, `GPIO36` IRQ
+- **Backlight:** `GPIO21` (`ledc` PWM, active high, `gamma_correct: 1.8`). Boots directly to **85%** brightness (`transition_length: 0s`) and remains controllable via the Home Assistant `Backlight` light entity.
 
 ## Screens & Navigation
-After the boot POST sequence completes, the display cycles every **10 seconds** (in `Auto` mode) and can also be pinned to a specific screen via the Home Assistant **Display Screen** `select` entity (`Auto`, `Atmos`, `qBittorrent`, `OMV`):
+After the boot POST sequence completes, the display cycles every **10 seconds** (in `Auto` mode), can be cycled immediately by **tapping the touchscreen**, and can also be pinned to a specific screen via the Home Assistant **Display Screen** `select` entity (`Auto`, `Atmos`, `qBittorrent`, `OMV`):
+
+- **Touchscreen tap behavior:** Debounced (`400 ms`). In `Auto` mode, tapping advances to the next screen and resets the 10-second auto-cycle timer. When pinned to a specific screen, tapping cycles to the next screen and updates the Home Assistant `Display Screen` select entity to match.
 
 1. **`HIVE // POST`** *(startup screen)*
-   - `SYS.BOOT` header with live percentage and progress bar across 5 boot stages (`POWER ON`, `ESP8266 CORE`, `ST7789V DISPLAY`, `WIFI UPLINK`, `SYSTEM READY`).
+   - `SYS.BOOT` header with live percentage and progress bar across 5 boot stages (`POWER ON`, `ESP32 CORE`, `ST7789 DISPLAY`, `WIFI UPLINK`, `SYSTEM READY`).
    - Displays the device's IPv4 address (`[ NET.IP ]`) and firmware version (`SARIF // FW`).
 2. **`HIVE // ATMOS`** *(clock & weather)*
-   - Fixed-position time only (no date): hours right-aligned left of center, minutes left-aligned right of center, blinking colon at center so digits never shift.
+   - Fixed-position time only (no date): hours right-aligned left of center, minutes left-aligned right of center, blinking colon at center so digits never shift (shows `--:--` in dim amber until time syncs).
    - Whole-degree outdoor temperature (`%.0f°C`) and uppercase weather condition (`RAINY`, `CLOUDY`, etc.).
 3. **`HIVE // QBIT`** *(qBittorrent monitor)*
    - Connection status (`CONNECTED` in amber) and transfer status (`IDLE`, `SEEDING`, `DOWNLOADING`, `UP / DOWN`).
@@ -35,12 +39,12 @@ After the boot POST sequence completes, the display cycles every **10 seconds** 
   - Boot status OK: Green (`color_green`, `80, 220, 100`)
   - Alert / error (`FIREWALLED` / `OFFLINE`): Red (`color_red`, `255, 55, 45`)
 - **Typography & Letter Spacing:**
-  - `font_clock`: `gfonts://Orbitron@600` (size `56`, `+3 px` letter spacing)
-  - `font_medium`: `gfonts://Orbitron@500` (size `24`, `+2 px` letter spacing)
-  - `font_small`: `gfonts://Share Tech Mono` (size `12`, `+1 px` letter spacing)
+  - `font_clock`: `gfonts://Orbitron@600` (size `64`, `bpp: 4`, `+3 px` letter spacing)
+  - `font_medium`: `gfonts://Orbitron@500` (size `24`, `bpp: 4`, `+2 px` letter spacing)
+  - `font_small`: `gfonts://Share Tech Mono` (size `13`, `bpp: 4`, `+1 px` letter spacing)
 - **UI Conventions:**
-  - Shared outer dim frame with amber Sarif corner brackets (red during active qBittorrent alerts).
-  - Consistent header bar (`HIVE // <SCREEN>` on the left, dynamic `NODE-<last IPv4 octet>` on the right) and centered `SARIF // ...` footer.
+  - Shared outer dim frame (`312×232` with 4 px margin on all sides) with amber Sarif corner brackets (red during active qBittorrent alerts).
+  - Consistent header bar (`HIVE // <SCREEN>` on the left, dynamic `NODE-<last IPv4 octet>` on the right) and centered `SARIF // ...` footer with 3 page-indicator pips on the right.
   - Uppercase technical bracketed labels (`[ BOOT.SEQ ]`, `[ EXT.TEMP ]`, `[ XFER.RATE ]`, `[ SYS.LOAD ]`, `[ NET.I/O ]`).
 
 ## Home Assistant Entities
@@ -77,7 +81,11 @@ For detailed implementation notes, glyph metrics, and ESPHome quirks, see [agent
    ```bash
    esphome compile config.yaml
    ```
-4. Upload over-the-air (OTA) when ready:
+4. Initial USB flash (first time on CYD):
+   ```bash
+   esphome upload --device /dev/ttyUSB0 config.yaml
+   ```
+5. Subsequent over-the-air (OTA) uploads:
    ```bash
    esphome upload --device <DEVICE_IP> config.yaml
    # or compile + upload + stream logs:
